@@ -84,8 +84,16 @@
   function doJoin(name) {
     if (!confirm(name + ' さんで参加しますか？')) return;
     err('');
-    api('join', name).then(function (p) {
-      me = p; localStorage.setItem('p2me', JSON.stringify(p)); head(); lastKey = ''; tick();
+    // 混み合って失敗したときは、少し待って自動でやり直す（最大5回）
+    var tryJoin = function (n) {
+      return api('join', name).catch(function (e) {
+        var m = String(e && e.message || e);
+        if (n < 5 && !/名前/.test(m)) { err('混み合っています。少しお待ちください…'); return new Promise(function (r) { setTimeout(r, 1500 * (n + 1)); }).then(function () { return tryJoin(n + 1); }); }
+        throw e;
+      });
+    };
+    tryJoin(0).then(function (p) {
+      err(''); me = p; localStorage.setItem('p2me', JSON.stringify(p)); head(); lastKey = ''; tick();
     }).catch(err);
   }
 
