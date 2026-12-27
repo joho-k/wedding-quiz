@@ -103,12 +103,13 @@
     if (key === lastKey) return;
     lastKey = key;
     var v = $('view');
-    if (s.phase === 'wait' || (!s.q && s.phase !== 'result' && s.phase !== 'amida')) {
+    var showing = s.phase === 'result' || s.phase === 'ranking' || s.phase === 'mid';
+    if (s.phase === 'wait' || (!s.q && !showing && s.phase !== 'amida')) {
       v.innerHTML = '<div class="card center"><div class="big">準備OK！</div><p class="hint">問題が出るまでお待ちください。<br>この画面は開いたままにしておいてください。</p></div>';
       return;
     }
-    if (s.phase === 'result') {
-      v.innerHTML = '<div class="card center"><div class="big">結果発表中！</div><p class="hint">前の画面をご覧ください。</p></div>';
+    if (showing) {
+      v.innerHTML = '<div class="card center"><div class="big">' + (s.phase === 'mid' ? '中間発表中！' : '結果発表中！') + '</div><p class="hint">前の画面をご覧ください。</p></div>';
       return;
     }
     if (s.phase === 'amida') {
