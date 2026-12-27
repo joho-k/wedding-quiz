@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>2次会 クイズ</title>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #fbf7f4; --card: #fff; --ink: #3d3433; --sub: #8a7f7d; --line: #eee4e0;
+            --accent: #c0727a; --accent-soft: #f7e7e8; --ok: #5e8c6a; --ok-soft: #e6f0e8; --warn: #c4553f; --warn-soft: #fbe9e5;
+            --groom: #4f6f9a; --groom-soft: #e7edf5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Chakra Petch", "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--bg); color: var(--ink);
+           font-size: 16px; -webkit-text-size-adjust: 100%; }
+    button, input { font: inherit; color: inherit; }
+    header { background: var(--card); border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; align-items: center; gap: 8px; }
+    header h1 { font-size: 1rem; margin: 0; flex: 1; }
+    .team { font-size: .8rem; padding: 3px 10px; border-radius: 99px; font-weight: 600; }
+    .team.新郎 { background: var(--groom-soft); color: var(--groom); }
+    .team.新婦 { background: var(--accent-soft); color: var(--accent); }
+    main { max-width: 520px; margin: 0 auto; padding: 18px 16px 60px; }
+    .card { background: var(--card); border-radius: 14px; padding: 18px; margin-bottom: 12px; }
+    .hint { color: var(--sub); font-size: .85rem; line-height: 1.7; }
+    .center { text-align: center; }
+    .big { font-size: 1.25rem; font-weight: 700; line-height: 1.5; margin: 6px 0 14px; }
+    .tag { display: inline-block; font-size: .78rem; color: var(--sub); }
+    .choices { display: grid; gap: 10px; }
+    .choice { padding: 14px; border-radius: 12px; border: 2px solid var(--line); background: #fff; text-align: left; font-size: 1rem; cursor: pointer; }
+    .choice.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+    .choice.right { border-color: var(--ok); background: var(--ok-soft); }
+    input.num, input.txt { width: 100%; padding: 14px; border: 2px solid var(--line); border-radius: 12px; font-size: 1.3rem; background: #fff; }
+    input.txt { font-size: 1rem; }
+    .btn { width: 100%; padding: 14px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; font-weight: 700; font-size: 1.05rem; margin-top: 14px; cursor: pointer; }
+    .btn.sub { background: #fff; color: var(--ink); border: 1px solid var(--line); font-weight: 400; }
+    .btn:disabled { opacity: .5; }
+    .names { max-height: 50vh; overflow: auto; margin-top: 10px; border-top: 1px solid var(--line); }
+    .names button { display: block; width: 100%; text-align: left; padding: 12px 6px; border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer; }
+    .names small { color: var(--sub); margin-left: 6px; }
+    .pts { font-size: 2.4rem; font-weight: 700; color: var(--accent); }
+    .grid10 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .grid10 button { padding: 12px 0; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+    .grid10 button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+    #err { color: var(--warn); font-size: .9rem; margin-top: 10px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header><h1>2次会 クイズ</h1><span id="me"></span></header>
+  <main>
+    <div id="view"></div>
+    <div id="err"></div>
+  </main>
+<script>
+(function () {
+  'use strict';
+  var GAS_URL = 'https://script.google.com/macros/s/AKfycbyP_vZus-J2PFY1e9SxbxelR4sMPnX2kEKYQt7mKygF148dXyZB-OWZZ-SVbM5HlFax/exec';
+  function api(name) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ fn: name, args: args }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (!j.ok) throw new Error(j.error); return j.result; });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var $ = function (id) { return document.getElementById(id); };
+  var me = null, last = null, pick = '', busy = false, lastKey = '';
+  try { me = JSON.parse(localStorage.getItem('p2me') || 'null'); } catch (e) {}
+
+  function err(m) { $('err').textContent = m ? (m.message || m) : ''; }
+  function head() {
+    $('me').innerHTML = me ? esc(me.name) + ' <span class="team ' + esc(me.team) + '">' + esc(me.team) + 'チーム</span>' : '';
+  }
+
+  // ---------- 参加 ----------
+  function showJoin() {
+    var v = $('view');
+    v.innerHTML = '<div class="card"><div class="big">お名前を入れてください</div>' +
+      '<p class="hint" style="margin-top:-6px">招待状と同じ<b>本名（フルネーム）</b>でお願いします。</p>' +
+      '<input class="txt" id="q" placeholder="例：山田 花子" autocomplete="name" maxlength="30">' +
+      '<button class="btn" id="go" disabled>参加する</button></div>';
+    $('q').addEventListener('input', function () { $('go').disabled = !$('q').value.trim(); });
+    $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter' && $('q').value.trim()) doJoin($('q').value.trim()); });
+    $('go').addEventListener('click', function () { if ($('q').value.trim()) doJoin($('q').value.trim()); });
+  }
+  function doJoin(name) {
+    if (!confirm(name + ' さんで参加しますか？')) return;
+    err('');
+    api('join', name).then(function (p) {
+      me = p; localStorage.setItem('p2me', JSON.stringify(p)); head(); lastKey = ''; tick();
+    }).catch(err);
+  }
+
+  // ---------- 画面 ----------
+  function render(s) {
+    var key = JSON.stringify([s.phase, s.seq, s.answered, s.amida, s.result && s.result.points, s.q && s.q.id]);
+    if (key === lastKey) return;
+    lastKey = key;
+    var v = $('view');
+    if (s.phase === 'wait' || (!s.q && s.phase !== 'result' && s.phase !== 'amida')) {
+      v.innerHTML = '<div class="card center"><div class="big">準備OK！</div><p class="hint">問題が出るまでお待ちください。<br>この画面は開いたままにしておいてください。</p></div>';
+      return;
+    }
+    if (s.phase === 'result') {
+      v.innerHTML = '<div class="card center"><div class="big">結果発表中！</div><p class="hint">前の画面をご覧ください。</p></div>';
+      return;
+    }
+    if (s.phase === 'amida') {
+      if (s.amida) {
+        v.innerHTML = '<div class="card center"><div class="big">ボーナスチャンス</div><p>あなたの場所は</p><div class="pts">' + s.amida + '</div><p class="hint">結果発表をお楽しみに！</p></div>';
+        return;
+      }
+      var b = ''; for (var i = 1; i <= 50; i++) b += '<button data-pos="' + i + '">' + i + '</button>';
+      v.innerHTML = '<div class="card"><div class="big">ボーナスチャンス！</div><p class="hint">阿弥陀の場所を1つ選んでください。</p><div class="grid10" id="amida">' + b + '</div>' +
+        '<button class="btn" id="go" disabled>この場所にする</button></div>';
+      var sel = 0;
+      $('amida').addEventListener('click', function (e) {
+        var t = e.target.closest('[data-pos]'); if (!t) return;
+        sel = +t.dataset.pos;
+        document.querySelectorAll('#amida button').forEach(function (x) { x.classList.toggle('on', x === t); });
+        $('go').disabled = false;
+      });
+      $('go').addEventListener('click', function () {
+        this.disabled = true;
+        api('chooseAmida', me.id, sel).then(function () { lastKey = ''; tick(); }).catch(function (e) { err(e); lastKey = ''; tick(); });
+      });
+      return;
+    }
+    var q = s.q;
+    var head = '<span class="tag">' + (q.game === 1 ? 'ゲーム1' : 'ゲーム3') + '・' + esc(q.owner) + '・' + esc(q.slot) + '</span>' +
+      (q.game === 1 && me.team !== q.owner ? ' <span class="tag" style="color:var(--accent)">相手チームの問題なので2倍！</span>' : '') +
+      '<div class="big">' + esc(q.text) + '</div>';
+    if ((s.phase === 'reveal' || s.phase === 'points') && s.result) {
+      v.innerHTML = '<div class="card">' + head +
+        '<p>正解：<b>' + esc(s.result.answer || '（発表待ち）') + '</b></p>' +
+        '<p>あなたの答え：' + esc(s.answered || '未回答') + '</p>' +
+        '<div class="center"><div class="pts">+' + s.result.points + '</div><span class="hint">点</span></div></div>';
+      return;
+    }
+    if (s.answered !== null || s.phase !== 'open') {
+      v.innerHTML = '<div class="card">' + head + '<div class="center"><p class="big" style="font-size:1rem">' +
+        (s.answered !== null ? '回答しました：' + esc(s.answered) : '受付は締め切りました') + '</p><p class="hint">' +
+        (s.phase === 'open' ? 'ほかの人の回答を待っています。' : 'スクリーンで、みんなの回答をご覧ください。') + '</p></div></div>';
+      return;
+    }
+    pick = '';
+    var body = q.type === 'choice'
+      ? '<div class="choices" id="ch">' + q.choices.map(function (c) { return '<button class="choice" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>'
+      : '<input class="num" id="num" type="number" inputmode="numeric" placeholder="数字を入力（' + esc(q.unit) + '）">';
+    v.innerHTML = '<div class="card">' + head + body + '<button class="btn" id="send" disabled>この答えで送る</button></div>';
+    if ($('ch')) $('ch').addEventListener('click', function (e) {
+      var t = e.target.closest('[data-c]'); if (!t) return;
+      pick = t.dataset.c;
+      document.querySelectorAll('.choice').forEach(function (x) { x.classList.toggle('on', x === t); });
+      $('send').disabled = false;
+    });
+    if ($('num')) $('num').addEventListener('input', function () { pick = this.value.trim(); $('send').disabled = !pick; });
+    $('send').addEventListener('click', function () {
+      if (!pick) return;
+      this.disabled = true; busy = true; err('');
+      api('submit', me.id, q.id, pick).then(function () { busy = false; lastKey = ''; tick(); })
+        .catch(function (e) { busy = false; err(e); lastKey = ''; tick(); });
+    });
+  }
+
+  function tick() {
+    if (!me || busy) return;
+    api('poll', me.id).then(function (s) {
+      if (s.phase === 'rejoin') { me = null; localStorage.removeItem('p2me'); head(); lastKey = ''; showJoin(); return; }
+      err(''); render(s);
+    }).catch(function (e) {
+      if (String(e && e.message || e).indexOf('参加し直') >= 0) { me = null; localStorage.removeItem('p2me'); head(); showJoin(); }
+    });
+  }
+
+  head();
+  if (me) tick(); else showJoin();
+  setInterval(function () { if (me && document.visibilityState === 'visible') tick(); }, 2500);
+})();
+</script>
+</body>
+</html>
