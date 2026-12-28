@@ -137,7 +137,7 @@
     var head = '<span class="tag">' + (q.game === 1 ? 'ゲーム1' : 'ゲーム3') + '・' + esc(q.owner) + '・' + esc(q.slot) + '</span>' +
       (q.game === 1 && me.team !== q.owner ? ' <span class="tag" style="color:var(--accent)">相手チームの問題なので2倍！</span>' : '') +
       '<div class="big">' + esc(q.text) + '</div>';
-    if ((s.phase === 'reveal' || s.phase === 'points') && s.result) {
+    if ((s.phase === 'reveal' || s.phase === 'points' || s.phase === 'points2') && s.result) {
       v.innerHTML = '<div class="card">' + head +
         '<p>正解：<b>' + esc(s.result.answer || '（発表待ち）') + '</b></p>' +
         '<p>あなたの答え：' + esc(s.answered || '未回答') + '</p>' +
